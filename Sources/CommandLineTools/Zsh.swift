@@ -1,17 +1,22 @@
 import Darwin
 import Foundation
+import Synchronization
 
 public enum Zsh {
     enum Error: Swift.Error {
         case commandFailure(command: String, directory: URL?)
     }
-    
+
     /// The currently running process, used to allow a SIGINT to terminate a long running task.
-    private static var currentProcess: Process?
-    
+    private static let currentProcess = Mutex<Process?>(nil)
+
     /// A default directory to used when `run(command:)` is called without a directory specified.
-    public static var defaultDirectory: URL?
-    
+    private static let _defaultDirectory = Mutex<URL?>(nil)
+    public static var defaultDirectory: URL? {
+        get { _defaultDirectory.withLock { $0 } }
+        set { _defaultDirectory.withLock { $0 = newValue } }
+    }
+
     @discardableResult
     /// Runs the given command, waiting for it to complete before returning.
     /// - Parameters:
@@ -37,9 +42,9 @@ public enum Zsh {
             process.standardOutput = outputPipe
         }
         
-        currentProcess = process
-        defer { currentProcess = nil }
-        signal(SIGINT) { _ in Zsh.currentProcess?.terminate() }
+        currentProcess.withLock { $0 = process }
+        defer { currentProcess.withLock { $0 = nil } }
+        signal(SIGINT) { _ in Zsh.currentProcess.withLock { $0?.terminate() } }
         
         try process.run()
         process.waitUntilExit()
