@@ -91,7 +91,7 @@ public struct NetrcParser {
         guard FileManager.default.isReadableFile(atPath: file.path()) else {
             throw NetrcError.unreadableFile(file)
         }
-        let content = try String(contentsOf: file)
+        let content = try String(contentsOf: file, encoding: .utf8)
         return try Self.parse(content)
     }
 
