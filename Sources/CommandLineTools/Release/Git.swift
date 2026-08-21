@@ -12,6 +12,7 @@ public struct Git {
     
     enum Error: Swift.Error {
         case noOutput
+        case notInRepository(URL)
     }
     
     /// The directory of the repo.
@@ -38,8 +39,16 @@ public struct Git {
     }
     
     /// The files tracked in the repository, relative to its directory.
-    public func listFiles(excludingLFS: Bool = false) throws -> [String] {
-        let pathspec = excludingLFS ? " ':(exclude,attr:filter=lfs)'" : ""
+    public func listFiles(excluding: [URL] = [], excludingLFS: Bool = false) throws -> [String] {
+        var pathspecs = try excluding.map { url -> String in
+            guard directory.contains(url) else { throw Error.notInRepository(url) }
+            let relativePath = url.pathComponents.dropFirst(directory.pathComponents.count).joined(separator: "/")
+            return "':(exclude)\(relativePath)'"
+        }
+        if excludingLFS {
+            pathspecs.append("':(exclude,attr:filter=lfs)'")
+        }
+        let pathspec = pathspecs.isEmpty ? "" : " " + pathspecs.joined(separator: " ")
         let output = try Zsh.run(command: "git ls-files\(pathspec)", directory: directory) ?? ""
         return output.split(separator: "\n").map(String.init)
     }
@@ -77,5 +86,12 @@ public struct Git {
     /// Clean any untracked files (and optionally directories) in the repository.
     public func clean(includeDirectories: Bool = false) throws {
         try Zsh.run(command: "git clean -f\(includeDirectories ? "" : "d")", directory: directory)
+    }
+}
+
+private extension URL {
+    /// Whether this file URL contains the given file URL.
+    func contains(_ url: URL) -> Bool {
+        url.pathComponents.starts(with: pathComponents)
     }
 }
