@@ -47,13 +47,28 @@ public enum Zsh {
         signal(SIGINT) { _ in Zsh.currentProcess.withLock { $0?.terminate() } }
         
         try process.run()
+        
+        // Read the output before calling waitUntilExit, otherwise the process would suspend and never
+        // resume if it had more data to write than the pipe's buffer can hold.
+        var readError: Swift.Error?
+        var outputData: Data?
+        do {
+            outputData = captureStandardOutput ? try outputPipe.fileHandleForReading.readToEnd() : nil
+        } catch {
+            readError = error
+        }
+        
         process.waitUntilExit()
         
         guard process.terminationReason == .exit, process.terminationStatus == 0 else {
             throw Error.commandFailure(command: command, directory: directory ?? defaultDirectory)
         }
         
-        guard captureStandardOutput, let outputData = try outputPipe.fileHandleForReading.readToEnd() else { return nil }
+        if let readError {
+            throw readError
+        }
+        
+        guard let outputData else { return nil }
         return String(data: outputData, encoding: .utf8)
     }
 }

@@ -37,6 +37,13 @@ public struct Git {
         }
     }
     
+    /// The files tracked in the repository, relative to its directory.
+    public func listFiles(excludingLFS: Bool = false) throws -> [String] {
+        let pathspec = excludingLFS ? " ':(exclude,attr:filter=lfs)'" : ""
+        let output = try Zsh.run(command: "git ls-files\(pathspec)", directory: directory) ?? ""
+        return output.split(separator: "\n").map(String.init)
+    }
+    
     /// Download objects and refs from another repository
     public func fetch() throws {
         try Zsh.run(command: "git fetch", directory: directory)
